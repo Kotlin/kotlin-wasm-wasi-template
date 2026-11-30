@@ -3,6 +3,7 @@
 import de.undercouch.gradle.tasks.download.Download
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.targets.js.testing.KotlinJsTest
+import org.jetbrains.kotlin.gradle.targets.wasm.component.WasmComponentizeTask
 import org.jetbrains.kotlin.gradle.targets.wasm.wasmtime.WasmtimeExec
 import org.jetbrains.kotlin.gradle.testing.internal.KotlinTestReport
 import org.gradle.internal.os.OperatingSystem
@@ -247,16 +248,21 @@ tasks.withType<KotlinJsTest>().all {
 }
 
 tasks.withType<WasmtimeExec>().all {
+    // WasmEdge cannot run components that utilize the WASI preview 1 adapter (like ours), so for now, just run the core modules
+    // NOTE: this will stop working once we depend on WASI 0.2 APIs (likely starting 2.5.20), then WasmEdge simply cannot be supported any longer.
+    val coreModule = taskDependencies.getDependencies(this)
+        .filterIsInstance<WasmComponentizeTask>()
+        .single()
+        .inputFile
+
     val wasmEdgeRunTask = createWasmEdgeExec(
-        inputFileProperty,
+        coreModule,
         name.replace("Wasmtime", "WasmEdge"),
         group,
         "dummy"
     )
 
     wasmEdgeRunTask.configure {
-        dependsOn(
-            project.provider { this@all.taskDependencies }
-        )
+        dependsOn(coreModule)
     }
 }
